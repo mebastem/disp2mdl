@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="key" content="%KEY%">
+<title>disp2mdl</title>
+<link rel="icon" href="/web/icon.svg">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+
+<main id="chooser">
+  <header class="chooser-head">
+    <h1>disp2mdl</h1>
+    <p>Source displacements to GoldSrc models. Choose a map, or drop a .bsp anywhere in this window.</p>
+  </header>
+  <div class="browser">
+    <table id="maps" class="sunk">
+      <thead><tr>
+        <th data-sort="name" scope="col"><button>Map</button></th>
+        <th data-sort="game" scope="col"><button>Game</button></th>
+        <th data-sort="displacements" scope="col" class="num"><button>Displacements</button></th>
+        <th data-sort="size" scope="col" class="num"><button>Size</button></th>
+        <th data-sort="opened" scope="col"><button>Last opened</button></th>
+      </tr></thead>
+      <tbody tabindex="0" aria-label="Maps"></tbody>
+    </table>
+    <p id="maps-empty" hidden></p>
+  </div>
+  <footer class="chooser-foot">
+    <label class="field">Search <input id="map-search" type="search" autocomplete="off" spellcheck="false"></label>
+    <label class="check"><input id="show-flat" type="checkbox"> Show maps without displacements</label>
+    <span class="spring"></span>
+    <button id="browse" class="btn">Browse…</button>
+    <button id="open" class="btn primary" disabled>Open</button>
+  </footer>
+</main>
+
+<main id="editor" hidden>
+  <header class="bar">
+    <button id="back" class="btn">Maps</button>
+    <h1 id="map-name"></h1>
+    <span id="map-info" class="dim"></span>
+    <span class="spring"></span>
+    <span id="saved" class="dim" aria-live="polite"></span>
+    <button id="undo" class="btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+    <button id="redo" class="btn" title="Redo (Ctrl+Y)" disabled>Redo</button>
+    <button id="keys" class="btn" title="Shortcuts (?)">Shortcuts</button>
+  </header>
+
+  <aside id="left" class="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="materials" aria-selected="true">Materials</button>
+      <button role="tab" data-tab="models" aria-selected="false">Models</button>
+      <button role="tab" data-tab="issues" aria-selected="false">Issues <b id="issue-count"></b></button>
+    </div>
+    <div id="materials" class="list sunk" role="tabpanel"></div>
+    <div id="models" class="list sunk" role="tabpanel" hidden></div>
+    <div id="issues" class="list sunk" role="tabpanel" hidden></div>
+  </aside>
+
+  <section id="stage" class="sunk">
+    <canvas id="gl" tabindex="0" aria-label="3D view of the map"></canvas>
+    <div class="overlay top">
+      <div class="seg" id="mode" role="radiogroup" aria-label="View">
+        <button role="radio" data-v="compare" title="1">Compare</button>
+        <button role="radio" data-v="source" title="2">Source</button>
+        <button role="radio" data-v="goldsrc" title="3">GoldSrc</button>
+      </div>
+      <span class="spring"></span>
+      <div class="seg" id="paint" role="radiogroup" aria-label="Colour by">
+        <button role="radio" data-v="textures">Textures</button>
+        <button role="radio" data-v="sharpness">Sharpness</button>
+        <button role="radio" data-v="models">Models</button>
+      </div>
+      <div class="seg" aria-label="Show">
+        <button id="wire" aria-pressed="false" title="Triangles (T)">Triangles</button>
+        <button id="world" aria-pressed="true" title="Brushes (B)">Brushes</button>
+      </div>
+    </div>
+    <div id="split" role="slider" tabindex="0" aria-label="Comparison position" aria-valuemin="0" aria-valuemax="100">
+      <span class="tag l">Source</span><i></i><span class="tag r">GoldSrc</span>
+    </div>
+    <div id="legend" hidden><span>Sharp</span><i></i><span>Soft</span><em></em></div>
+    <div id="tip" hidden></div>
+    <div id="baking" hidden><span></span><div class="blocks"><i></i></div></div>
+    <p id="hint">Drag to look around, W A S D to fly. Click a displacement to adjust it.</p>
+  </section>
+
+  <aside id="right" class="panel">
+    <section>
+      <h2>Quality</h2>
+      <div class="row"><label for="sharp">Sharpness</label><output id="sharp-out"></output></div>
+      <input id="sharp" type="range" min="0" max="100" step="1">
+      <form id="fit" class="row"><label for="target">Fit to a size</label>
+        <span><input id="target" type="number" min="1" max="2000" value="80"> MB <button class="btn">Fit</button></span></form>
+      <div class="row"><span id="cap-label">Largest skin</span>
+        <div class="seg small" id="cap" role="radiogroup" aria-labelledby="cap-label">
+          <button role="radio" data-v="128">128</button><button role="radio" data-v="256">256</button><button role="radio" data-v="512">512</button>
+        </div></div>
+      <div class="row"><label for="light">Light</label><output id="light-out"></output></div>
+      <input id="light" type="range" min="50" max="200" step="5">
+    </section>
+    <section>
+      <h2>Models</h2>
+      <div class="row"><label for="per">Skins per model, at most</label><output id="per-out"></output></div>
+      <input id="per" type="range" min="8" max="100" step="4">
+      <div class="row"><label for="reach">Model length, at most</label><output id="reach-out"></output></div>
+      <input id="reach" type="range" min="10" max="14" step="0.5">
+    </section>
+    <section id="selection"></section>
+  </aside>
+
+  <footer class="bar foot">
+    <dl id="totals"></dl>
+    <span class="spring"></span>
+    <button id="export-open" class="btn primary" title="Export (Ctrl+E)">Export…</button>
+  </footer>
+</main>
+
+<div id="loading" class="veil" hidden>
+  <div class="window"><h2 id="loading-name"></h2><p id="loading-stage"></p><div class="blocks busy"><i></i></div></div>
+</div>
+<div id="drop" class="veil" hidden><div class="window"><h2>Drop the map to open it</h2></div></div>
+
+<dialog id="message"><h2></h2><p></p><form method="dialog"><button class="btn primary">OK</button></form></dialog>
+
+<dialog id="shortcuts">
+  <h2>Shortcuts</h2>
+  <dl>
+    <dt>Drag</dt><dd>Look around</dd>
+    <dt>W A S D, Q E</dt><dd>Fly, down and up</dd>
+    <dt>Shift</dt><dd>Fly faster</dd>
+    <dt>Wheel</dt><dd>Move forward or back</dd>
+    <dt>Click</dt><dd>Select a displacement, Ctrl adds more</dd>
+    <dt>F or double-click</dt><dd>Go to the selection</dd>
+    <dt>H</dt><dd>Go to the overview</dd>
+    <dt>Delete</dt><dd>Leave the selection out, or bring it back</dd>
+    <dt>1 2 3</dt><dd>Compare, Source, GoldSrc</dd>
+    <dt>T, B</dt><dd>Triangles, brushes</dd>
+    <dt>Ctrl+Z, Ctrl+Y</dt><dd>Undo, redo</dd>
+    <dt>Ctrl+E</dt><dd>Export</dd>
+    <dt>Esc</dt><dd>Clear the selection</dd>
+  </dl>
+  <form method="dialog"><button class="btn primary">Close</button></form>
+</dialog>
+
+<dialog id="picker">
+  <h2>Change material</h2>
+  <p id="picker-what" class="dim"></p>
+  <input id="picker-search" type="search" placeholder="snow, cliff, concrete…" autocomplete="off" spellcheck="false" aria-label="Search materials">
+  <div id="picker-list" class="sunk"></div>
+  <form method="dialog"><button id="picker-reset" class="btn" type="button">Use the original</button><span class="spring"></span><button class="btn">Cancel</button></form>
+</dialog>
+
+<dialog id="export">
+  <form id="export-form">
+    <h2>Export models</h2>
+    <p id="export-what" class="dim"></p>
+    <label for="ex-folder">Export folder</label>
+    <span class="with"><input id="ex-folder" type="text" spellcheck="false" autocomplete="off" required><button id="ex-browse" class="btn" type="button">Choose…</button></span>
+    <label for="ex-name">Model folder</label>
+    <span class="with"><span class="dim">models /</span><input id="ex-name" type="text" spellcheck="false" autocomplete="off" maxlength="32" required></span>
+    <label for="ex-game">Also copy to</label>
+    <select id="ex-game"></select>
+    <span id="ex-entity-label">Place models with</span>
+    <div class="seg" id="ex-entity" role="radiogroup" aria-labelledby="ex-entity-label">
+      <button type="button" role="radio" data-v="remec">remec_lit_model</button><button type="button" role="radio" data-v="sprite">env_sprite</button>
+    </div>
+    <p id="ex-note" class="dim wide"></p>
+    <div id="ex-taken" class="wide" role="alert" hidden></div>
+    <footer class="wide"><button id="ex-cancel" class="btn" type="button">Cancel</button><button id="ex-go" class="btn primary">Export</button></footer>
+  </form>
+  <div id="export-run" hidden>
+    <h2>Exporting</h2>
+    <p id="ex-stage" aria-live="polite"></p>
+    <div class="blocks"><i></i></div>
+    <footer><button id="ex-stop" class="btn" type="button">Cancel</button></footer>
+  </div>
+  <div id="export-done" hidden>
+    <h2>Export finished</h2>
+    <p id="ex-summary"></p>
+    <ul id="ex-files"></ul>
+    <footer><button id="ex-show" class="btn" type="button">Open folder</button><button id="ex-close" class="btn primary" type="button">Done</button></footer>
+  </div>
+</dialog>
+
+<script type="module" src="/web/app.js"></script>
+</body>
+</html>

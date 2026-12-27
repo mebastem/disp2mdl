@@ -48,6 +48,11 @@ def goldsrc_games():
 
 
 # ------------------------------------------------------------------ geometry
+# The engine shades every model from above by its normals, on top of the light baked into the skins, and ignores the
+# fullbright flag for this: walls came out 30% too dark and ceilings almost black. Facing straight up means full light.
+UP = (0.0, 0.0, 1.0)
+
+
 class Origins:
     """Finds where a model's entity can stand: in the open, inside the sealed map. Anywhere else the map would leak."""
     AROUND = np.array([(0, 0, 0), (0, 0, 9), (0, 0, -10), (9, 9, 0), (-9, -9, 0), (9, -9, 0), (-9, 9, 0)])   # room for a light probe
@@ -97,7 +102,7 @@ def model(name, ids, tiles, shapes, sizes, skin, origin):
         if not parts or room + len(s[0]) > plan.MAX_VERTS:
             parts.append([])
             room = 0
-        parts[-1].append((s, tiles[i]["normal"], int(j)))
+        parts[-1].append((s, UP, int(j)))
         room += len(s[0])
     return mdl.build(name, parts, skins)
 

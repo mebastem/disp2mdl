@@ -59,7 +59,7 @@ class Origins:
 
     def __init__(self, source_map):
         self.map = source_map
-        self.spawns = np.array([bsp.vec(e["origin"]) for e in source_map.entities
+        self.spawns = np.array([bsp.vec(e["origin"]) + (0, 0, 40) for e in source_map.entities
                                 if e.get("classname", "").startswith("info_player") and "origin" in e]).reshape(-1, 3)
 
     def open(self, points):
@@ -80,10 +80,12 @@ class Origins:
         spots = np.round(spots[np.argsort(np.concatenate([away + d * d for d in (12, 32, 64)]), kind="stable")])
         if len(self.spawns):
             spots = np.concatenate([spots, np.round(self.spawns[np.argsort(((self.spawns - middle) ** 2).sum(1))])])
-        for k in range(0, len(spots), 512):
-            ok = self.open(spots[k:k + 512])
+        k, step = 0, 32                                         # the first few are nearly always enough
+        while k < len(spots):
+            ok = self.open(spots[k:k + step])
             if ok.any():
                 return spots[k + ok.argmax()].astype(int), True
+            k, step = k + step, min(step * 2, 512)
         return np.round(middle).astype(int), False
 
 
@@ -217,9 +219,12 @@ class Job(threading.Thread):
             members[self.groups[i]].append(i)
         shapes = dict(zip(keep, seal.seal([s.tiles[i] for i in keep])))
         spots, origins = Origins(s.map), []
+        state["total"] = len(members)
         for ids in members:
+            self.check()
+            state["done"] = len(origins)
             origins.append(spots.find([shapes[i][0] for i in ids], [s.tiles[i]["normal"] for i in ids]))
-        state.update(stage="Baking skins", total=len(keep))
+        state.update(stage="Baking skins", done=0, total=len(keep))
         jobs = {s.submit(i, *o["sizes"][i], 8, o["light"], o["materials"][s.material_index[i]]): i
                 for i in sorted(keep, key=lambda i: s.material_index[i])}        # same textures together
         skins, triangles, size = {}, 0, 0

@@ -426,7 +426,7 @@ $$("#ex-entity button").forEach(b => b.onclick = () => setEntity(b.dataset.v));
 for (const id of ["#ex-folder", "#ex-name", "#ex-game"]) $(id).addEventListener("input", freeAgain);
 $("#ex-browse").onclick = async () => { const { path } = await api("browse", { body: { folder: true, title: "Choose the export folder" } }); if (path) { $("#ex-folder").value = path; freeAgain(); } };
 $("#ex-show").onclick = () => api("export/show", { body: {} }).catch(e => say("Could not open the folder", e.message));
-$("#ex-stop").onclick = () => { $("#ex-stop").disabled = true; api("export/cancel", { body: {} }); };
+$("#ex-stop").onclick = () => { $("#ex-stop").disabled = true; $("#ex-stop").textContent = "Cancelling…"; api("export/cancel", { body: {} }); };
 $("#export").addEventListener("cancel", e => { if (exporting) e.preventDefault(); });
 $("#export-form").onsubmit = async ev => {
   ev.preventDefault(); if (exporting) return; exporting = true; $("#ex-go").disabled = true;
@@ -443,10 +443,10 @@ $("#export-form").onsubmit = async ev => {
   finally { exporting = false; $("#ex-go").disabled = false; wantBakes(); }
 };
 async function followExport() {
-  stopBaking(); exportPage("export-run"); $("#ex-stop").disabled = false; $("#ex-stop").focus();
+  stopBaking(); exportPage("export-run"); $("#ex-stop").disabled = false; $("#ex-stop").textContent = "Cancel"; $("#ex-stop").focus();
   for (;;) {
     const s = await api("export"), part = s.total ? s.done / s.total : 0;
-    $("#ex-stage").textContent = s.stage === "Baking skins" ? `Baking skins: ${s.done.toLocaleString("en")} of ${s.total.toLocaleString("en")}` : s.stage; $("#export-run i").style.width = `${100 * part}%`;
+    $("#ex-stage").textContent = s.total && s.stage !== "Saving the files" ? `${s.stage}: ${s.done.toLocaleString("en")} of ${s.total.toLocaleString("en")}` : s.stage; $("#export-run i").style.width = `${100 * part}%`;
     if (s.error) throw new Error(s.error);
     if (s.cancelled) return exportPage("export-form");
     if (!s.busy) return showExported(s.result);

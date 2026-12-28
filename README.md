@@ -24,7 +24,7 @@ It is made for people who port Source maps to GoldSrc. GoldSrc has no displaceme
 
 ## Install
 
-1. Download `disp2mdl-v0.1.1.zip` from the [latest release](../../releases/latest) and unzip it.
+1. Download `disp2mdl-v0.1.2.zip` from the [latest release](../../releases/latest) and unzip it.
 2. Open a terminal in that folder and run:
 
    ```

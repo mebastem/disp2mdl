@@ -299,14 +299,19 @@ class SourceMap:
         return leafs[-node - 1]
 
     def _solids(self):
-        """Every brush a GoldSrc compiler would make solid: (lows, highs, first plane, planes (n,3), distances)."""
+        """Every brush a GoldSrc compiler would make solid: (lows, highs, first plane, planes (n,3), distances).
+        Triggers are marked solid in the file as well, and one of them can span a whole stage, so they are left out."""
         if not hasattr(self, "_solid_cache"):
             brush = self._array(18, np.dtype("<i4")).reshape(-1, 3)
             side = self._array(19, np.dtype([("plane", "<u2"), ("texinfo", "<i2"), ("disp", "<i2"), ("bevel", "<i2")]))
             plane = self._array(1, np.dtype([("n", "<f4", 3), ("d", "<f4"), ("type", "<i4")]))
             brush = brush[((brush[:, 2] & 0xB) != 0) & (brush[:, 1] >= 4)]          # solid, window, grate
+            named = np.array([t[0].startswith(("tools/toolstrigger", "tools/toolsteleport")) for t in self.texdata] + [False])
+            trigger = np.append(named[self.texinfo["texdata"]] | (self.texinfo["flags"] & SURF_TRIGGER != 0), False)
             lo, hi, first, normal, dist = [], [], [0], [], []
             for start, count, _ in brush:
+                if trigger[side["texinfo"][start:start + count]].any():
+                    continue
                 p = plane[side["plane"][start:start + count]]
                 n, d = p["n"].astype(np.float64), p["d"].astype(np.float64)
                 a, b = np.full(3, -np.inf), np.full(3, np.inf)                      # vbsp gives every brush its box sides
@@ -323,12 +328,16 @@ class SourceMap:
         points = np.atleast_2d(points).astype(np.float64)
         lo, hi, first, normal, dist = self._solids()
         out = np.zeros(len(points), bool)
-        for i, p in enumerate(points):
-            for j in np.flatnonzero((lo <= p).all(1) & (hi >= p).all(1)):
-                k = slice(first[j], first[j + 1])
-                if (normal[k] @ p <= dist[k]).all():
-                    out[i] = True
-                    break
+        for at in range(0, len(points), 1024):
+            p = points[at:at + 1024]
+            near = np.flatnonzero((lo <= p.max(0)).all(1) & (hi >= p.min(0)).all(1))
+            a, b = np.nonzero(((lo[near] <= p[:, None]) & (hi[near] >= p[:, None])).all(2))     # point a is in the box of brush b
+            b = near[b]
+            sides = first[b + 1] - first[b]
+            pair = np.repeat(np.arange(len(a)), sides)
+            k = np.arange(len(pair)) - np.repeat(np.cumsum(sides) - sides - first[b], sides)
+            beyond = (normal[k] * p[a[pair]]).sum(1) > dist[k]
+            out[at + a[np.bincount(pair, beyond, len(a)) == 0]] = True
         return out
 
     def skybox_flags(self, disps):
